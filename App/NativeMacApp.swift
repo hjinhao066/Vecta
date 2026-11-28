@@ -456,7 +456,20 @@ import NotePinTransport
         macRecordingActivity = macRecorder.$phase.removeDuplicates().dropFirst().sink { [weak self] _ in
             DispatchQueue.main.async { self?.objectWillChange.send() }
         }
+        // The Windows PC reads the recorder every 5 minutes and the Mac's win_pull.py writes that level into
+        // Vecta.lastBattery / Vecta.lastBatteryAt, so the card stays current without Vecta using Bluetooth.
+        batteryWatch = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.reloadStoredBattery() }
+        }
     }
+    private var batteryWatch: Timer?
+    private func reloadStoredBattery() {
+        guard let at = UserDefaults.standard.object(forKey: "Vecta.lastBatteryAt") as? Date,
+              batteryReadAt.map({ at > $0 }) ?? true else { return }
+        battery = UserDefaults.standard.object(forKey: "Vecta.lastBattery") as? Int; batteryReadAt = at
+    }
+    /// Recordings are pulled by the Windows PC (plaud-win-sync); Vecta then only shows the recorder.
+    var windowsPulls: Bool { UserDefaults.standard.bool(forKey: "Vecta.windowsPulls") }
 
     var librarySourceNavigation=false
     @Published var libraryAssetsMissing=false
@@ -1613,7 +1626,7 @@ private enum NativeOwnerTokenStore {
 extension NativeMacModel: ReflectionPullSource {
     /// Start reflection: copy what is still on the recorder, the same as a scheduled sync. Joins a sync already running.
     func startReflectionPull() -> Bool {
-        guard savedDevice != nil else { return false }
+        guard savedDevice != nil, !windowsPulls else { return false }
         if busy { return true }
         lastSyncFailure = nil; syncPlanned = 0; syncCopied = 0
         beginSync(automatic: true)
