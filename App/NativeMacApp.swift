@@ -952,7 +952,18 @@ import NotePinTransport
         }
         if !autoSyncInterval.keepsConnection {driver?.stop();driver=nil;connected=false}
     }
-    func refresh() { beginSync(automatic: false) }
+    func refresh() {
+        if windowsPulls, let command = UserDefaults.standard.stringArray(forKey: "Vecta.windowsPullCommand"), let tool = command.first {
+            // Sync asks the Windows PC to pull now (11-28 user: Vecta only shows the recorder; Windows pulls).
+            let process = Process(); process.executableURL = URL(fileURLWithPath: tool); process.arguments = Array(command.dropFirst())
+            process.currentDirectoryURL = URL(fileURLWithPath: tool).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            process.standardOutput = FileHandle.nullDevice; process.standardError = FileHandle.nullDevice
+            do { try process.run(); status = "Asked the Windows PC to pull the recorder now. New recordings appear here in a few minutes." }
+            catch { status = "Could not ask the Windows PC to pull: \(error.localizedDescription)" }
+            return
+        }
+        beginSync(automatic: false)
+    }
     private func beginSync(automatic: Bool) {
         guard !busy else { return }
         summarizeAllAfterSync = !automatic
